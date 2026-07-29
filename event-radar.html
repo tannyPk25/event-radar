@@ -1,0 +1,635 @@
+<!--
+  EVENT RADAR — panou de evenimente macro cu magnitudine calculată
+  Fus orar: Europa/București (UTC+3)
+
+  ─────────────────────────────────────────────────────────────
+  CUM ADAUGI / EDITEZI EVENIMENTE
+  ─────────────────────────────────────────────────────────────
+  Caută mai jos "const EVENTS" și editează array-ul.
+  Fiecare eveniment are:
+
+    at        ISO local RO, ex "2026-07-29T21:00"
+    name      titlu scurt
+    kind      fed | inflatie | munca | crypto | tech | geo | piata
+    reach     0-3  cât de larg lovește (global vs nișă)
+    surprise  0-4  cât de nedecis e rezultatul față de ce e cotat
+    transmit  0-3  cât de tare trece istoric în crypto
+    priced    ce e cotat acum (text scurt)
+    up        scenariul care urcă SOL
+    down      scenariul care coboară SOL
+    note      context / analog istoric
+    sure      true = dată confirmată, false = estimare
+
+  Magnitudinea se recalculează singură din reach/surprise/transmit
+  și din ponderile pe care le muți în panoul MODEL.
+-->
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Radar — impact macro pe SOL</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+:root{
+  --ink:#080F12;
+  --panel:#0E181C;
+  --panel-2:#122228;
+  --rule:#1E353C;
+  --rule-soft:#16272D;
+  --paper:#D8D2C4;
+  --paper-dim:#8DA0A5;
+  --paper-faint:#5A7178;
+  --sodium:#F0A93B;
+  --flare:#D9542B;
+  --trace:#4FB6A8;
+  --violet:#8C7BD8;
+  --up:#4FB6A8;
+  --down:#D9542B;
+  --shadow:0 1px 0 rgba(255,255,255,.03), 0 12px 32px -18px rgba(0,0,0,.9);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--ink);
+  color:var(--paper);
+  font-family:'IBM Plex Sans',system-ui,sans-serif;
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  padding:22px 18px 60px;
+}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* ── header ─────────────────────────────── */
+.masthead{
+  display:flex;align-items:flex-end;justify-content:space-between;
+  gap:20px;flex-wrap:wrap;
+  padding-bottom:14px;margin-bottom:22px;
+  border-bottom:1px solid var(--rule);
+}
+.brand{display:flex;align-items:baseline;gap:12px}
+.brand h1{
+  font-family:'Chakra Petch',sans-serif;
+  font-weight:700;font-size:26px;letter-spacing:.16em;
+  text-transform:uppercase;margin:0;color:var(--paper);
+}
+.brand .sub{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--paper-faint);
+}
+.clock{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:12px;letter-spacing:.1em;color:var(--paper-dim);
+  text-align:right;
+}
+.clock b{display:block;font-size:19px;font-weight:500;color:var(--sodium);letter-spacing:.06em}
+
+/* ── next event ─────────────────────────── */
+.headline{
+  background:linear-gradient(180deg,var(--panel-2),var(--panel));
+  border:1px solid var(--rule);
+  border-left:3px solid var(--sodium);
+  padding:22px 24px;margin-bottom:26px;
+  box-shadow:var(--shadow);
+  display:grid;grid-template-columns:1fr auto;gap:26px;align-items:center;
+}
+.hl-eyebrow{
+  font-family:'IBM Plex Mono',monospace;font-size:10px;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--paper-faint);
+  margin-bottom:8px;
+}
+.hl-name{
+  font-family:'Chakra Petch',sans-serif;font-weight:600;
+  font-size:29px;line-height:1.1;margin:0 0 10px;letter-spacing:.01em;
+}
+.hl-meta{
+  font-family:'IBM Plex Mono',monospace;font-size:12px;
+  color:var(--paper-dim);letter-spacing:.03em;
+}
+.hl-meta span{color:var(--paper-faint)}
+.countdown{text-align:right;min-width:210px}
+.cd-digits{
+  font-family:'IBM Plex Mono',monospace;font-weight:600;
+  font-size:38px;line-height:1;letter-spacing:-.01em;color:var(--sodium);
+  font-variant-numeric:tabular-nums;
+}
+.cd-label{
+  font-family:'IBM Plex Mono',monospace;font-size:10px;
+  letter-spacing:.2em;text-transform:uppercase;color:var(--paper-faint);
+  margin-top:8px;
+}
+
+/* ── seismograph ────────────────────────── */
+.seismo{
+  background:var(--panel);border:1px solid var(--rule);
+  padding:18px 20px 12px;margin-bottom:26px;box-shadow:var(--shadow);
+}
+.seismo-head{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:6px;flex-wrap:wrap;gap:12px;
+}
+.sect-title{
+  font-family:'IBM Plex Mono',monospace;font-size:10px;
+  letter-spacing:.22em;text-transform:uppercase;color:var(--paper-faint);
+}
+.range-btns{display:flex;gap:0;border:1px solid var(--rule)}
+.range-btns button{
+  background:transparent;border:0;border-right:1px solid var(--rule);
+  color:var(--paper-faint);font-family:'IBM Plex Mono',monospace;
+  font-size:11px;letter-spacing:.1em;padding:5px 12px;cursor:pointer;
+}
+.range-btns button:last-child{border-right:0}
+.range-btns button[aria-pressed="true"]{background:var(--panel-2);color:var(--sodium)}
+.range-btns button:hover{color:var(--paper)}
+.range-btns button:focus-visible{outline:2px solid var(--sodium);outline-offset:-2px}
+#trace{display:block;width:100%;height:auto}
+
+/* ── model ──────────────────────────────── */
+.model{
+  background:var(--panel);border:1px solid var(--rule);
+  padding:18px 20px;margin-bottom:26px;box-shadow:var(--shadow);
+}
+.model-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:14px;
+}
+.slider label{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-family:'IBM Plex Mono',monospace;font-size:11px;
+  letter-spacing:.08em;color:var(--paper-dim);margin-bottom:7px;
+}
+.slider label b{color:var(--sodium);font-weight:500}
+.slider input[type=range]{width:100%;accent-color:var(--sodium);cursor:pointer}
+.slider p{
+  font-size:11.5px;color:var(--paper-faint);margin:7px 0 0;line-height:1.45;
+}
+.formula{
+  font-family:'IBM Plex Mono',monospace;font-size:11px;
+  color:var(--paper-faint);margin-top:16px;padding-top:13px;
+  border-top:1px solid var(--rule-soft);letter-spacing:.02em;
+}
+
+/* ── event rows ─────────────────────────── */
+.filters{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  margin-bottom:14px;
+}
+.filters .sect-title{margin-right:auto}
+.chip{
+  background:transparent;border:1px solid var(--rule);color:var(--paper-faint);
+  font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.12em;
+  text-transform:uppercase;padding:5px 11px;cursor:pointer;
+}
+.chip[aria-pressed="true"]{border-color:var(--sodium);color:var(--sodium)}
+.chip:hover{color:var(--paper)}
+.chip:focus-visible{outline:2px solid var(--sodium);outline-offset:2px}
+
+.ev{
+  background:var(--panel);border:1px solid var(--rule);
+  border-left:3px solid var(--rule);
+  margin-bottom:8px;box-shadow:var(--shadow);
+}
+.ev.past{opacity:.42}
+.ev-head{
+  display:grid;
+  grid-template-columns:112px 1fr 88px 128px 22px;
+  gap:16px;align-items:center;
+  padding:13px 16px;cursor:pointer;width:100%;
+  background:transparent;border:0;text-align:left;color:inherit;
+  font-family:inherit;font-size:inherit;
+}
+.ev-head:hover{background:var(--panel-2)}
+.ev-head:focus-visible{outline:2px solid var(--sodium);outline-offset:-2px}
+.ev-when{
+  font-family:'IBM Plex Mono',monospace;font-size:12px;
+  color:var(--paper-dim);letter-spacing:.02em;font-variant-numeric:tabular-nums;
+}
+.ev-when i{
+  display:block;font-style:normal;font-size:10px;
+  color:var(--paper-faint);letter-spacing:.14em;text-transform:uppercase;
+}
+.ev-name{
+  font-family:'Chakra Petch',sans-serif;font-weight:600;font-size:15.5px;
+  letter-spacing:.01em;
+}
+.ev-name em{
+  font-style:normal;font-family:'IBM Plex Mono',monospace;
+  font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--paper-faint);margin-left:9px;
+}
+.ev-kind{
+  font-family:'IBM Plex Mono',monospace;font-size:9.5px;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--paper-faint);
+}
+.ev-mag{display:flex;align-items:center;gap:9px;justify-content:flex-end}
+.mag-num{
+  font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:17px;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+}
+.mag-bar{width:62px;height:5px;background:var(--rule-soft);position:relative}
+.mag-bar i{position:absolute;inset:0 auto 0 0;display:block}
+.caret{
+  font-family:'IBM Plex Mono',monospace;font-size:12px;
+  color:var(--paper-faint);transition:transform .16s ease;text-align:center;
+}
+.ev[open] .caret{transform:rotate(90deg)}
+
+.ev-body{
+  padding:2px 16px 18px 16px;
+  border-top:1px solid var(--rule-soft);margin-top:-1px;
+}
+.scen{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 0}
+.scen div{padding:11px 13px;background:var(--panel-2);border-left:2px solid}
+.scen .s-up{border-color:var(--up)}
+.scen .s-down{border-color:var(--down)}
+.scen h4{
+  font-family:'IBM Plex Mono',monospace;font-size:9.5px;letter-spacing:.18em;
+  text-transform:uppercase;margin:0 0 6px;font-weight:500;
+}
+.s-up h4{color:var(--up)} .s-down h4{color:var(--down)}
+.scen p{margin:0;font-size:12.5px;color:var(--paper-dim);line-height:1.5}
+.priced{
+  font-family:'IBM Plex Mono',monospace;font-size:11.5px;
+  color:var(--sodium);letter-spacing:.02em;margin:13px 0 0;
+}
+.priced span{color:var(--paper-faint);letter-spacing:.16em;text-transform:uppercase;font-size:9.5px;margin-right:8px}
+.note{font-size:12.5px;color:var(--paper-faint);margin:12px 0 0;line-height:1.55}
+.breakdown{
+  display:flex;gap:20px;flex-wrap:wrap;margin-top:14px;padding-top:12px;
+  border-top:1px solid var(--rule-soft);
+}
+.bd{font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:var(--paper-faint);letter-spacing:.1em}
+.bd b{color:var(--paper-dim);font-weight:500}
+
+footer{
+  margin-top:34px;padding-top:16px;border-top:1px solid var(--rule);
+  font-family:'IBM Plex Mono',monospace;font-size:10.5px;
+  color:var(--paper-faint);letter-spacing:.05em;line-height:1.8;
+}
+
+@media (max-width:800px){
+  .headline{grid-template-columns:1fr;gap:18px}
+  .countdown{text-align:left}
+  .model-grid{grid-template-columns:1fr}
+  .ev-head{grid-template-columns:88px 1fr 22px;gap:11px}
+  .ev-kind{display:none}
+  .ev-mag{grid-column:1 / 3;justify-content:flex-start}
+  .scen{grid-template-columns:1fr}
+  .hl-name{font-size:23px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="brand">
+      <h1>Event Radar</h1>
+      <span class="sub">impact macro · SOL/USDC</span>
+    </div>
+    <div class="clock">
+      ora locală · UTC+3
+      <b id="now">--:--:--</b>
+    </div>
+  </header>
+
+  <section class="headline" id="headline"></section>
+
+  <section class="seismo">
+    <div class="seismo-head">
+      <span class="sect-title">Traseu · magnitudine în timp</span>
+      <div class="range-btns" id="ranges">
+        <button data-days="3" aria-pressed="false">3z</button>
+        <button data-days="14" aria-pressed="true">14z</button>
+        <button data-days="45" aria-pressed="false">45z</button>
+        <button data-days="120" aria-pressed="false">tot</button>
+      </div>
+    </div>
+    <svg id="trace" viewBox="0 0 1140 190" preserveAspectRatio="xMidYMid meet" role="img"
+         aria-label="Traseu seismografic al evenimentelor macro, înălțimea vârfului este magnitudinea"></svg>
+  </section>
+
+  <section class="model">
+    <span class="sect-title">Model · cum se calculează magnitudinea</span>
+    <div class="model-grid">
+      <div class="slider">
+        <label for="w1">Rază <b id="w1v">30</b></label>
+        <input type="range" id="w1" min="0" max="100" value="30">
+        <p>Cât de larg lovește evenimentul. Decizie de dobândă = global. Un raport regional = nișă.</p>
+      </div>
+      <div class="slider">
+        <label for="w2">Surpriză <b id="w2v">45</b></label>
+        <input type="range" id="w2" min="0" max="100" value="45">
+        <p>Cât de nedecis e rezultatul față de ce e deja cotat. Un eveniment cotat 95/5 nu mișcă nimic, chiar dacă e important.</p>
+      </div>
+      <div class="slider">
+        <label for="w3">Transmisie <b id="w3v">25</b></label>
+        <input type="range" id="w3" min="0" max="100" value="25">
+        <p>Cât de tare trece istoric în crypto, nu doar în acțiuni sau obligațiuni.</p>
+      </div>
+    </div>
+    <p class="formula" id="formula"></p>
+  </section>
+
+  <div class="filters">
+    <span class="sect-title">Evenimente</span>
+    <button class="chip" data-min="0" aria-pressed="true">toate</button>
+    <button class="chip" data-min="5" aria-pressed="false">M ≥ 5</button>
+    <button class="chip" data-min="7" aria-pressed="false">M ≥ 7</button>
+    <button class="chip" id="showPast" aria-pressed="false">arată trecute</button>
+  </div>
+  <div id="list"></div>
+
+  <footer>
+    Magnitudinea e un scor construit de tine, nu o măsurătoare. Schimbă ponderile și se recalculează tot.<br>
+    Datele marcate <b>est.</b> sunt estimări de calendar — confirmă-le înainte să tranzacționezi pe ele.<br>
+    Editezi evenimentele direct în array-ul <b>EVENTS</b> din sursa fișierului.
+  </footer>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   DATE — editează aici
+   ═══════════════════════════════════════════════════════════ */
+const EVENTS = [
+  {
+    at:"2026-07-29T21:00", name:"Decizie dobândă FOMC", kind:"fed",
+    reach:3, surprise:4, transmit:3, sure:true,
+    priced:"hold 62% · majorare 38% (CME FedWatch)",
+    up:"Hold cu formulare neutră. Se șterge prima de risc pe care stă 38% din poziționare → relief rally.",
+    down:"Majorare la 3.75–4.00%. Risk-off direct, dolar mai tare, crypto vândut cu levierul pe el.",
+    note:"Rata stă la 3.50–3.75% din decembrie 2025. Fără SEP la ședința asta, deci greul cade pe formulare. 38% pe majorare e neobișnuit de mult — de regulă piața intră în FOMC cu 90%+ pe un scenariu."
+  },
+  {
+    at:"2026-07-29T21:30", name:"Conferință Warsh", kind:"fed",
+    reach:3, surprise:3, transmit:3, sure:true,
+    priced:"ton hawkish presupus",
+    up:"Recunoaște răcirea inflației, lasă ușa deschisă. Confirmă rally-ul din decizie.",
+    down:"Insistă pe inflația de 4.2% și pe zero toleranță. Șterge reacția din decizie în 15 minute.",
+    note:"Warsh e chair din mai 2026. În iunie a refuzat să depună proiecții individuale, iar dot plot-ul a virat: mediana pe final de an de la 3.4% la 3.8%, 17 din 18 văd riscuri de inflație în sus. Conferința a mișcat piața mai mult decât decizia la ultimele două ședințe."
+  },
+  {
+    at:"2026-07-30T15:30", name:"PCE + PIB T2 + șomaj săptămânal", kind:"inflatie",
+    reach:3, surprise:3, transmit:2, sure:true,
+    priced:"inflație în jur de 4.2%",
+    up:"PCE core sub așteptări. Mută discuția de la majorare spre pauză lungă.",
+    down:"PCE peste. Validează scenariul de majorare în septembrie, indiferent ce a zis Fed cu o zi înainte.",
+    note:"Vine la o zi după FOMC, deci poate contrazice direct ședința. PCE e indicatorul preferat al Fed, nu CPI."
+  },
+  {
+    at:"2026-07-31T15:30", name:"Costul forței de muncă (ECI)", kind:"munca",
+    reach:2, surprise:2, transmit:1, sure:true,
+    priced:"creștere moderată",
+    up:"Salarii care se răcesc = presiune inflaționistă mai mică.",
+    down:"Salarii accelerate = spirala salarii-prețuri, argument pentru majorare.",
+    note:"Indicator lent, rar produce mișcare mare singur. Contează cumulat cu PCE de joi."
+  },
+  {
+    at:"2026-08-01T03:00", name:"Închidere lunară SOL", kind:"crypto",
+    reach:1, surprise:2, transmit:3, sure:true,
+    priced:"deschiderea lunii iulie: 73.67",
+    up:"Închidere peste 73.67 = iulie verde, prima lună verde după downtrend. Semnal de stabilizare pe HTF.",
+    down:"Închidere sub = iulie roșu, continuare structurală.",
+    note:"Nu e eveniment macro, e nivel tehnic. Dar închiderea lunară intră în toate modelele HTF și atrage volum de rebalansare în ultimele ore."
+  },
+  {
+    at:"2026-08-04T23:05", name:"Rezultate AMD", kind:"tech",
+    reach:2, surprise:3, transmit:2, sure:true,
+    priced:"creștere pe segmentul de datacenter",
+    up:"Ghidaj bun pe AI. Repară sentimentul pe semiconductori după selloff-ul din 27 iulie.",
+    down:"Ratare. Reia vânzarea pe AI/semis — exact canalul prin care a venit căderea din Kospi.",
+    note:"Contează pentru crypto doar prin corelația cu Nasdaq, dar canalul ăla e activ acum: pe 27 iulie SOL a căzut din selloff de semiconductori, nu din ceva crypto."
+  },
+  {
+    at:"2026-08-07T15:30", name:"Raport ocupare (NFP)", kind:"munca",
+    reach:3, surprise:3, transmit:2, sure:false,
+    priced:"încetinire graduală",
+    up:"Piața muncii se răcește fără să se prăbușească. Scoate presiunea de majorare.",
+    down:"Ocupare puternică + salarii în creștere = Fed are spațiu să majoreze în septembrie.",
+    note:"Prima vineri din lună. Datele din iulie au arătat 57.000 locuri noi, sub așteptări — dacă se repetă, schimbă calculul pentru septembrie."
+  },
+  {
+    at:"2026-08-08T00:00", name:"Termen CLARITY Act în Senat", kind:"crypto",
+    reach:1, surprise:3, transmit:3, sure:false,
+    priced:"nimic — votul a fost amânat",
+    up:"Vot dat înainte de vacanță. Claritate de reglementare pe piața americană.",
+    down:"Amânare până în septembrie. Încă o lună de incertitudine pe altcoins, unde SOL e direct expus.",
+    note:"Votul a fost împins pentru sancțiunile pe Rusia. Senatul intră în vacanță pe 8 august — dacă nu se votează până atunci, subiectul se mută în toamnă."
+  },
+  {
+    at:"2026-08-12T15:30", name:"CPI iulie", kind:"inflatie",
+    reach:3, surprise:3, transmit:2, sure:false,
+    priced:"în jur de 4%",
+    up:"Sub 4%. Prima dovadă reală de dezinflație, schimbă traiectoria pentru septembrie.",
+    down:"Peste 4.2%. Majorarea din septembrie devine scenariul de bază.",
+    note:"Data exactă e estimare. La ședința din septembrie vine și SEP nou — CPI-ul ăsta îl alimentează."
+  },
+  {
+    at:"2026-09-16T21:00", name:"FOMC septembrie · cu proiecții", kind:"fed",
+    reach:3, surprise:4, transmit:3, sure:false,
+    priced:"probabilitate ridicată de majorare",
+    up:"Hold + dot plot care coboară. Ar fi prima relaxare de ton din tot anul.",
+    down:"Majorare, sau dot plot care urcă iar. Confirmă higher-for-longer până în 2027.",
+    note:"Ședința asta are Summary of Economic Projections, cea din iulie nu. Sondajul Desk arăta zero modificări până la începutul lui 2027 și prima tăiere abia în T2 2027. Tăierile nu sunt cotate nicăieri."
+  },
+  {
+    at:"2026-10-01T00:00", name:"Termen rambursare Mt. Gox", kind:"crypto",
+    reach:2, surprise:2, transmit:3, sure:false,
+    priced:"parțial, se discută de luni bune",
+    up:"Termen prelungit din nou, sau distribuire ordonată. Se ridică o presiune veche.",
+    down:"Distribuire efectivă către creditori. Ofertă nouă pe BTC, care trage tot restul.",
+    note:"Pe 3 iunie 2026 s-au mutat 10.422 BTC într-un portofel nou, ceea ce a reaprins temerile. Data exactă nu e fixată public — de urmărit, nu de tranzacționat."
+  }
+];
+
+/* ═══════════════════════════════════════════════════════════
+   MOTOR
+   ═══════════════════════════════════════════════════════════ */
+const KIND_LABEL={fed:"Fed",inflatie:"Inflație",munca:"Muncă",crypto:"Crypto",tech:"Tech",geo:"Geo",piata:"Piață"};
+const W={r:30,s:45,t:25};
+let minMag=0, showPast=false, rangeDays=14;
+
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,"0");
+
+function mag(e){
+  const tot=W.r+W.s+W.t||1;
+  const v=((e.reach/3)*W.r+(e.surprise/4)*W.s+(e.transmit/3)*W.t)/tot;
+  return Math.round(v*100)/10;
+}
+function magColor(m){
+  if(m>=7.5)return"var(--flare)";
+  if(m>=5.5)return"var(--sodium)";
+  if(m>=3.5)return"var(--violet)";
+  return"var(--trace)";
+}
+function whenText(d){
+  const days=["dum","lun","mar","mie","joi","vin","sâm"];
+  const mo=["ian","feb","mar","apr","mai","iun","iul","aug","sep","oct","nov","dec"];
+  return{
+    top:`${pad(d.getDate())} ${mo[d.getMonth()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    sub:days[d.getDay()]
+  };
+}
+function countdown(ms){
+  if(ms<0)return"trecut";
+  const s=Math.floor(ms/1000);
+  const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;
+  if(d>0)return`${d}z ${pad(h)}:${pad(m)}`;
+  return`${pad(h)}:${pad(m)}:${pad(ss)}`;
+}
+
+const DATA=EVENTS.map(e=>({...e,date:new Date(e.at)})).sort((a,b)=>a.date-b.date);
+
+/* ── next event ─────────────────────────── */
+function renderHead(){
+  const now=new Date();
+  const nx=DATA.find(e=>e.date>now);
+  const box=$("#headline");
+  if(!nx){box.innerHTML='<div><div class="hl-eyebrow">Calendar</div><h2 class="hl-name">Niciun eveniment programat</h2><p class="hl-meta">Adaugă evenimente în array-ul EVENTS din sursă.</p></div>';return;}
+  const m=mag(nx),w=whenText(nx.date);
+  box.style.borderLeftColor=magColor(m);
+  box.innerHTML=`
+    <div>
+      <div class="hl-eyebrow">Următorul · magnitudine ${m.toFixed(1)}</div>
+      <h2 class="hl-name">${nx.name}</h2>
+      <p class="hl-meta">${w.sub} ${w.top} <span>·</span> ${KIND_LABEL[nx.kind]||nx.kind} <span>·</span> cotat: ${nx.priced}</p>
+    </div>
+    <div class="countdown">
+      <div class="cd-digits" id="cd">${countdown(nx.date-now)}</div>
+      <div class="cd-label">până la declanșare</div>
+    </div>`;
+}
+
+/* ── seismograph ────────────────────────── */
+function renderTrace(){
+  const svg=$("#trace");
+  const W_=1140,H=190,base=H-34,padL=14,padR=14;
+  const now=new Date();
+  const t0=now.getTime()-1000*60*60*8;
+  const t1=now.getTime()+rangeDays*864e5;
+  const x=t=>padL+((t-t0)/(t1-t0))*(W_-padL-padR);
+  let out="";
+
+  for(let i=1;i<=4;i++){
+    const y=base-(base-24)*(i/4);
+    out+=`<line x1="0" y1="${y}" x2="${W_}" y2="${y}" stroke="var(--rule-soft)" stroke-width="1"/>`;
+    out+=`<text x="4" y="${y-4}" font-family="IBM Plex Mono" font-size="8.5" fill="var(--paper-faint)" letter-spacing="1">M${i*2.5}</text>`;
+  }
+  out+=`<line x1="0" y1="${base}" x2="${W_}" y2="${base}" stroke="var(--rule)" stroke-width="1.5"/>`;
+
+  const nx=x(now.getTime());
+  out+=`<line x1="${nx}" y1="14" x2="${nx}" y2="${base}" stroke="var(--paper-dim)" stroke-width="1" stroke-dasharray="2 4"/>`;
+  out+=`<text x="${nx+5}" y="20" font-family="IBM Plex Mono" font-size="9" fill="var(--paper-dim)" letter-spacing="1.4">ACUM</text>`;
+
+  DATA.forEach(e=>{
+    const t=e.date.getTime();
+    if(t<t0||t>t1)return;
+    const m=mag(e),px=x(t),h=(base-24)*(m/10),c=magColor(m);
+    out+=`<path d="M${px-9} ${base} L${px} ${base-h} L${px+9} ${base}" fill="${c}" opacity=".18"/>`;
+    out+=`<line x1="${px}" y1="${base}" x2="${px}" y2="${base-h}" stroke="${c}" stroke-width="2"/>`;
+    out+=`<circle cx="${px}" cy="${base-h}" r="3.2" fill="${c}"/>`;
+    out+=`<text x="${px}" y="${base-h-9}" font-family="IBM Plex Mono" font-size="10" font-weight="600" fill="${c}" text-anchor="middle">${m.toFixed(1)}</text>`;
+    const lbl=e.name.length>17?e.name.slice(0,16)+"…":e.name;
+    out+=`<text x="${px}" y="${base+13}" font-family="IBM Plex Sans" font-size="9" fill="var(--paper-faint)" text-anchor="middle">${lbl}</text>`;
+    const d=e.date;
+    out+=`<text x="${px}" y="${base+24}" font-family="IBM Plex Mono" font-size="8.5" fill="var(--rule)" text-anchor="middle">${pad(d.getDate())}.${pad(d.getMonth()+1)}</text>`;
+  });
+  svg.innerHTML=out;
+}
+
+/* ── list ───────────────────────────────── */
+function renderList(){
+  const now=new Date();
+  const rows=DATA.filter(e=>{
+    if(mag(e)<minMag)return false;
+    if(!showPast&&e.date<now)return false;
+    return true;
+  });
+  if(!rows.length){$("#list").innerHTML='<p class="note" style="padding:18px 0">Niciun eveniment peste pragul ales.</p>';return;}
+  $("#list").innerHTML=rows.map((e,i)=>{
+    const m=mag(e),c=magColor(m),w=whenText(e.date),past=e.date<now;
+    return `<details class="ev${past?" past":""}" style="border-left-color:${c}">
+      <summary class="ev-head">
+        <span class="ev-when">${w.top}<i>${w.sub}${e.sure?"":" · est."}</i></span>
+        <span class="ev-name">${e.name}${past?'<em>trecut</em>':''}</span>
+        <span class="ev-kind">${KIND_LABEL[e.kind]||e.kind}</span>
+        <span class="ev-mag">
+          <span class="mag-bar"><i style="width:${m*10}%;background:${c}"></i></span>
+          <span class="mag-num" style="color:${c}">${m.toFixed(1)}</span>
+        </span>
+        <span class="caret">▸</span>
+      </summary>
+      <div class="ev-body">
+        <p class="priced"><span>cotat</span>${e.priced}</p>
+        <div class="scen">
+          <div class="s-up"><h4>ce urcă SOL</h4><p>${e.up}</p></div>
+          <div class="s-down"><h4>ce coboară SOL</h4><p>${e.down}</p></div>
+        </div>
+        <p class="note">${e.note}</p>
+        <div class="breakdown">
+          <span class="bd">RAZĂ <b>${e.reach}/3</b></span>
+          <span class="bd">SURPRIZĂ <b>${e.surprise}/4</b></span>
+          <span class="bd">TRANSMISIE <b>${e.transmit}/3</b></span>
+          <span class="bd">MAGNITUDINE <b>${m.toFixed(1)}/10</b></span>
+        </div>
+      </div>
+    </details>`;
+  }).join("");
+}
+
+function renderFormula(){
+  const tot=W.r+W.s+W.t||1;
+  $("#formula").textContent=
+    `M = [ (rază/3 × ${W.r}) + (surpriză/4 × ${W.s}) + (transmisie/3 × ${W.t}) ] ÷ ${tot} × 10`;
+}
+
+function renderAll(){renderHead();renderTrace();renderList();renderFormula();}
+
+/* ── events ─────────────────────────────── */
+["w1","w2","w3"].forEach((id,i)=>{
+  const el=document.getElementById(id);
+  el.addEventListener("input",()=>{
+    const v=+el.value;
+    document.getElementById(id+"v").textContent=v;
+    W[["r","s","t"][i]]=v;
+    renderAll();
+  });
+});
+$("#ranges").addEventListener("click",ev=>{
+  const b=ev.target.closest("button");if(!b)return;
+  [...ev.currentTarget.children].forEach(x=>x.setAttribute("aria-pressed","false"));
+  b.setAttribute("aria-pressed","true");
+  rangeDays=+b.dataset.days;renderTrace();
+});
+document.querySelector(".filters").addEventListener("click",ev=>{
+  const b=ev.target.closest(".chip");if(!b)return;
+  if(b.id==="showPast"){
+    showPast=!showPast;b.setAttribute("aria-pressed",showPast);
+  }else{
+    document.querySelectorAll(".chip[data-min]").forEach(x=>x.setAttribute("aria-pressed","false"));
+    b.setAttribute("aria-pressed","true");minMag=+b.dataset.min;
+  }
+  renderList();
+});
+
+setInterval(()=>{
+  const d=new Date();
+  $("#now").textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const cd=$("#cd");
+  if(cd){
+    const nx=DATA.find(e=>e.date>d);
+    if(nx)cd.textContent=countdown(nx.date-d);else renderAll();
+  }
+},1000);
+
+renderAll();
+</script>
+</body>
+</html>
